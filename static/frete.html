@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Calculadora de Frete em Lote</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root { --blue: #1F4E79; --blue-light: #2E75B6; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: #F8FAFC; }
+
+    .drop-zone { border: 2.5px dashed #94a3b8; transition: all 0.2s; }
+    .drop-zone.drag-over { border-color: var(--blue); background: #EFF6FF; }
+    .drop-zone.has-file  { border-color: #22c55e; background: #f0fdf4; }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner {
+      width: 22px; height: 22px;
+      border: 2.5px solid #e2e8f0; border-top-color: var(--blue-light);
+      border-radius: 50%; animation: spin 0.7s linear infinite;
+      display: inline-block; flex-shrink: 0;
+    }
+
+    @keyframes fadeIn { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
+    .fade-in { animation: fadeIn 0.3s ease forwards; }
+
+    @keyframes slideIn { from { opacity:0; transform:translateX(-8px); } to { opacity:1; transform:none; } }
+    .slide-in { animation: slideIn 0.25s ease forwards; }
+
+    .step-dot {
+      width: 32px; height: 32px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 13px; flex-shrink: 0;
+    }
+    .hidden { display: none !important; }
+
+    .progress-bar { height: 10px; border-radius: 5px; background: #e2e8f0; overflow: hidden; }
+    .progress-fill {
+      height: 100%; border-radius: 5px;
+      background: linear-gradient(90deg, #1F4E79, #2E75B6);
+      transition: width 0.5s ease;
+    }
+
+    .counter-num   { font-size: 2.8rem; font-weight: 800; line-height: 1; color: #1F4E79; font-variant-numeric: tabular-nums; }
+    .counter-sep   { font-size: 1.6rem; color: #94a3b8; font-weight: 300; margin: 0 4px; }
+    .counter-total { font-size: 2.2rem; font-weight: 600; color: #64748b; font-variant-numeric: tabular-nums; }
+
+    /* Lote card */
+    .lote-card {
+      display: flex; align-items: center; gap: 12px;
+      padding: 10px 14px; border-radius: 10px;
+      background: #F0FDF4; border: 1px solid #BBF7D0;
+    }
+    .lote-card .lote-icon { color: #16A34A; flex-shrink: 0; }
+    .lote-card .lote-num  { font-weight: 700; color: #15803D; font-size: 13px; }
+    .lote-card .lote-info { font-size: 12px; color: #4B5563; }
+    .lote-card .btn-dl {
+      margin-left: auto; flex-shrink: 0;
+      background: #1F4E79; color: white;
+      padding: 5px 14px; border-radius: 8px;
+      font-size: 12px; font-weight: 600; cursor: pointer;
+      text-decoration: none; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .lote-card .btn-dl:hover { opacity: 0.88; }
+  </style>
+</head>
+<body class="min-h-screen">
+
+  <header class="text-white py-4 px-6 flex items-center gap-3 shadow" style="background:#1F4E79">
+    <svg xmlns="http://www.w3.org/2000/svg" class="w-7 h-7 opacity-90" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M20 7H4a2 2 0 00-2 2v6a2 2 0 002 2h16a2 2 0 002-2V9a2 2 0 00-2-2zM8 7V5a2 2 0 012-2h4a2 2 0 012 2v2"/>
+      <circle cx="12" cy="13" r="1.5" fill="currentColor"/>
+    </svg>
+    <div>
+      <h1 class="text-lg font-bold leading-tight">Calculadora de Frete em Lote</h1>
+      <p class="text-xs opacity-70">Importação via planilha Excel — VTEX · Lotes de 1.000</p>
+    </div>
+    <span class="ml-auto text-xs opacity-70">Projeto de frete</span>
+  </header>
+
+  <main class="max-w-4xl mx-auto px-4 py-8 space-y-6">
+
+    <!-- Instruções -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+      <h2 class="font-semibold text-slate-700 mb-4 text-sm uppercase tracking-wide">Como usar</h2>
+      <div class="grid grid-cols-3 gap-4 mb-4">
+        <div class="flex gap-3 items-start">
+          <div class="step-dot text-white" style="background:#1F4E79">1</div>
+          <div>
+            <p class="font-medium text-slate-700 text-sm">Baixe o template</p>
+            <p class="text-xs text-slate-500 mt-0.5">Colunas: URL · Cidade · CEP</p>
+          </div>
+        </div>
+        <div class="flex gap-3 items-start">
+          <div class="step-dot text-white" style="background:#1F4E79">2</div>
+          <div>
+            <p class="font-medium text-slate-700 text-sm">Preencha</p>
+            <p class="text-xs text-slate-500 mt-0.5">Colunas: URL · Cidade · <strong>Estado</strong> · CEP</p>
+          </div>
+        </div>
+        <div class="flex gap-3 items-start">
+          <div class="step-dot text-white" style="background:#1F4E79">3</div>
+          <div>
+            <p class="font-medium text-slate-700 text-sm">Baixe por lote</p>
+            <p class="text-xs text-slate-500 mt-0.5">Cada lote de 1.000 fica disponível na hora</p>
+          </div>
+        </div>
+      </div>
+      <a href="/api/frete/template"
+         class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white hover:opacity-90"
+         style="background:#2E75B6">
+        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/>
+        </svg>
+        Baixar Template Excel
+      </a>
+    </div>
+
+    <!-- Upload -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+      <h2 class="font-semibold text-slate-700 mb-4 text-sm uppercase tracking-wide">Enviar Planilha</h2>
+
+      <div id="drop-zone"
+           class="drop-zone rounded-xl p-8 text-center cursor-pointer"
+           onclick="document.getElementById('file-input').click()">
+        <input type="file" id="file-input" accept=".xlsx" class="hidden" />
+        <svg class="w-10 h-10 mx-auto mb-3 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414A1 1 0 0119 9.414V19a2 2 0 01-2 2z"/>
+        </svg>
+        <p id="drop-text" class="text-slate-500 text-sm">Clique ou arraste o arquivo <strong>.xlsx</strong> aqui</p>
+        <p id="file-name" class="text-green-600 font-medium text-sm mt-1 hidden"></p>
+      </div>
+
+      <div class="mt-4 flex gap-3">
+        <button id="btn-processar"
+                class="flex-1 py-2.5 rounded-lg text-white font-semibold text-sm transition disabled:opacity-40 disabled:cursor-not-allowed"
+                style="background:#1F4E79" disabled onclick="iniciarProcessamento()">
+          Calcular Fretes
+        </button>
+        <button id="btn-limpar"
+                class="px-4 py-2.5 rounded-lg text-slate-600 font-medium text-sm border border-slate-200 hover:bg-slate-50 hidden"
+                onclick="resetar()">
+          Limpar
+        </button>
+      </div>
+    </div>
+
+    <!-- Progresso -->
+    <div id="card-progresso" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden fade-in">
+      <div class="flex items-center gap-3 px-6 pt-5 pb-4 border-b border-slate-100">
+        <div class="spinner"></div>
+        <div class="flex-1 min-w-0">
+          <p class="font-semibold text-slate-700 text-sm">Processando consultas de frete...</p>
+          <p id="status-step" class="text-xs text-slate-400 mt-0.5 truncate">Aguardando início</p>
+        </div>
+      </div>
+
+      <div class="px-6 py-5">
+        <!-- Contador -->
+        <div class="flex items-center justify-center gap-1 mb-1">
+          <span id="cnt-done" class="counter-num">0</span>
+          <span class="counter-sep">/</span>
+          <span id="cnt-total" class="counter-total">—</span>
+          <span class="text-slate-400 text-sm ml-3 font-medium">CEPs</span>
+        </div>
+        <div class="text-center mb-4">
+          <span id="cnt-pct" class="text-2xl font-bold" style="color:#2E75B6">0%</span>
+          <span class="text-slate-400 text-sm ml-2">concluído</span>
+        </div>
+
+        <div class="progress-bar mb-5">
+          <div id="progress-fill" class="progress-fill" style="width:0%"></div>
+        </div>
+
+        <!-- Linha atual -->
+        <div class="grid grid-cols-4 gap-3 mb-3">
+          <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+            <p class="text-xs text-slate-400 uppercase tracking-wide mb-1">Cidade</p>
+            <p id="cur-cidade" class="font-bold text-slate-700 text-sm truncate">—</p>
+          </div>
+          <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+            <p class="text-xs text-slate-400 uppercase tracking-wide mb-1">Estado</p>
+            <p id="cur-estado" class="font-bold text-slate-700 text-sm">—</p>
+          </div>
+          <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+            <p class="text-xs text-slate-400 uppercase tracking-wide mb-1">CEP</p>
+            <p id="cur-cep" class="font-mono font-bold text-slate-700 text-sm">—</p>
+          </div>
+          <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+            <p class="text-xs text-slate-400 uppercase tracking-wide mb-1">Erros</p>
+            <p id="cur-erros" class="font-bold text-sm text-red-500">0</p>
+          </div>
+        </div>
+        <div class="bg-slate-50 rounded-xl p-3 border border-slate-100 mb-4">
+          <p class="text-xs text-slate-400 uppercase tracking-wide mb-1">Produto</p>
+          <p id="cur-url" class="text-xs text-slate-600 truncate font-mono">—</p>
+        </div>
+
+        <div class="flex items-center justify-between text-xs text-slate-400 mb-5">
+          <span id="tempo-elapsed">Iniciado há 0s</span>
+          <span id="tempo-eta"></span>
+        </div>
+
+        <!-- Lista de lotes prontos (cresce durante o processamento) -->
+        <div id="lotes-wrapper" class="hidden">
+          <p class="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">
+            Lotes prontos para download
+          </p>
+          <div id="lotes-list" class="space-y-2"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Resultado final -->
+    <div id="card-resultado" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-6 fade-in">
+      <div class="flex items-center gap-2 mb-5">
+        <svg class="w-5 h-5 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+        </svg>
+        <h2 class="font-semibold text-slate-700">Consulta concluída</h2>
+      </div>
+
+      <div id="resumo-cards" class="grid grid-cols-3 gap-3 mb-5"></div>
+
+      <!-- Botão Dashboard -->
+      <div id="dashboard-wrapper" class="hidden mb-5">
+        <div class="flex items-center gap-3 p-4 rounded-xl border-2 border-blue-200 bg-blue-50">
+          <svg class="w-8 h-8 flex-shrink-0" style="color:#1F4E79" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+          </svg>
+          <div class="flex-1">
+            <p class="font-bold text-sm" style="color:#1F4E79">Dashboard analítico gerado</p>
+            <p id="dashboard-sub" class="text-xs text-slate-500 mt-0.5">5 abas: Visão Geral · Por Estado · Por Cidade · Ranking CEPs · Transportadoras</p>
+          </div>
+          <button onclick="baixarDashboard()"
+                  class="flex items-center gap-2 px-5 py-2.5 rounded-lg text-white text-sm font-semibold hover:opacity-90 flex-shrink-0"
+                  style="background:#1F4E79">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/>
+            </svg>
+            Baixar Dashboard
+          </button>
+        </div>
+      </div>
+
+      <p class="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">Todos os lotes</p>
+      <div id="lotes-final" class="space-y-2"></div>
+    </div>
+
+    <!-- Erro -->
+    <div id="card-erro" class="hidden bg-red-50 border border-red-200 rounded-2xl p-5 fade-in">
+      <p class="font-semibold text-red-700 text-sm mb-1">Erro no processamento</p>
+      <p id="erro-msg" class="text-red-600 text-sm"></p>
+    </div>
+
+  </main>
+
+<script>
+let currentJobId  = null;
+let selectedFile  = null;
+let pollTimer     = null;
+let startedAt     = null;
+let elapsedTimer  = null;
+let lotesConhecidos = 0;   // quantos lotes já foram renderizados
+
+// ── Drag & drop ───────────────────────────────────────────────────────────────
+const dropZone = document.getElementById('drop-zone');
+const fileInput = document.getElementById('file-input');
+
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault(); dropZone.classList.remove('drag-over');
+  const f = e.dataTransfer.files[0];
+  if (f && f.name.endsWith('.xlsx')) selecionarArquivo(f);
+});
+fileInput.addEventListener('change', () => {
+  if (fileInput.files[0]) selecionarArquivo(fileInput.files[0]);
+});
+
+function selecionarArquivo(f) {
+  selectedFile = f;
+  dropZone.classList.add('has-file');
+  document.getElementById('drop-text').classList.add('hidden');
+  const fn = document.getElementById('file-name');
+  fn.textContent = `✓ ${f.name}  (${(f.size/1024).toFixed(1)} KB)`;
+  fn.classList.remove('hidden');
+  document.getElementById('btn-processar').disabled = false;
+  document.getElementById('btn-limpar').classList.remove('hidden');
+}
+
+// ── Iniciar ───────────────────────────────────────────────────────────────────
+async function iniciarProcessamento() {
+  if (!selectedFile) return;
+  document.getElementById('btn-processar').disabled = true;
+  hide('card-resultado'); hide('card-erro');
+  show('card-progresso');
+  lotesConhecidos = 0;
+  document.getElementById('lotes-list').innerHTML = '';
+  hide('lotes-wrapper');
+  atualizarContador(0, 0, 0, 0, '', '');
+
+  const fd = new FormData();
+  fd.append('file', selectedFile);
+
+  try {
+    const res = await fetch('/api/frete/process', { method: 'POST', body: fd });
+    if (!res.ok) throw new Error((await res.json()).detail || 'Erro no servidor');
+    const { job_id } = await res.json();
+    currentJobId = job_id;
+    startedAt    = Date.now();
+    iniciarTimerElapsed();
+    pollTimer = setInterval(verificarStatus, 1000);
+  } catch(e) {
+    mostrarErro(e.message);
+  }
+}
+
+// ── Polling ───────────────────────────────────────────────────────────────────
+async function verificarStatus() {
+  if (!currentJobId) return;
+  try {
+    const res = await fetch(`/api/frete/status/${currentJobId}`);
+    const job = await res.json();
+
+    if (job.status === 'processing' || job.status === 'queued') {
+      atualizarContador(
+        job.processed||0, job.total||0, job.pct||0, job.erros||0,
+        job.current_cep||'', job.current_cidade||'', job.current_estado||'', job.current_url||''
+      );
+      atualizarETA(job.processed||0, job.total||0);
+      renderizarLotesNovos(job.lotes || [], false);
+    }
+    else if (job.status === 'done') {
+      clearInterval(pollTimer); clearInterval(elapsedTimer);
+      atualizarContador(
+        job.processed||0, job.total||0, 100, job.erros||0, '', '', '', ''
+      );
+      renderizarLotesNovos(job.lotes || [], false);
+      setTimeout(() => mostrarResultado(job), 500);
+    }
+    else if (job.status === 'error') {
+      clearInterval(pollTimer); clearInterval(elapsedTimer);
+      mostrarErro(job.error || 'Erro desconhecido.');
+    }
+  } catch(e) { /* rede temporária */ }
+}
+
+// ── Lotes ─────────────────────────────────────────────────────────────────────
+function renderizarLotesNovos(lotes, isFinal) {
+  const listEl = isFinal
+    ? document.getElementById('lotes-final')
+    : document.getElementById('lotes-list');
+
+  lotes.forEach(l => {
+    if (l.num <= lotesConhecidos) return;   // já renderizado
+    lotesConhecidos = l.num;
+
+    if (!isFinal) {
+      show('lotes-wrapper');
+    }
+
+    const card = document.createElement('div');
+    card.className = 'lote-card slide-in';
+    card.innerHTML = `
+      <svg class="lote-icon w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round"
+              d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+      </svg>
+      <div>
+        <p class="lote-num">Lote ${l.num}</p>
+        <p class="lote-info">Linhas ${l.start.toLocaleString('pt-BR')} – ${l.end.toLocaleString('pt-BR')} · ${(l.end - l.start + 1).toLocaleString('pt-BR')} CEPs</p>
+      </div>
+      <a class="btn-dl" href="/api/frete/download/${currentJobId}/lote/${l.num}">
+        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/>
+        </svg>
+        Download
+      </a>`;
+    listEl.appendChild(card);
+  });
+}
+
+// ── Contador ──────────────────────────────────────────────────────────────────
+function atualizarContador(done, total, pct, erros, cep, cidade, estado, url) {
+  document.getElementById('cnt-done').textContent   = done.toLocaleString('pt-BR');
+  document.getElementById('cnt-total').textContent  = total > 0 ? total.toLocaleString('pt-BR') : '—';
+  document.getElementById('cnt-pct').textContent    = pct.toFixed ? pct.toFixed(1)+'%' : pct+'%';
+  document.getElementById('progress-fill').style.width = pct + '%';
+  document.getElementById('cur-erros').textContent  = erros;
+  document.getElementById('cur-cep').textContent    = cep    || '—';
+  document.getElementById('cur-cidade').textContent = cidade || '—';
+  document.getElementById('cur-estado').textContent = estado || '—';
+  document.getElementById('cur-url').textContent    = url    || '—';
+  document.getElementById('status-step').textContent = total > 0
+    ? `Processando linha ${done.toLocaleString('pt-BR')} de ${total.toLocaleString('pt-BR')}`
+    : 'Aguardando início...';
+}
+
+function atualizarETA(done, total) {
+  if (!startedAt || done === 0 || total === 0) { document.getElementById('tempo-eta').textContent = ''; return; }
+  const elapsed = (Date.now() - startedAt) / 1000;
+  const rate    = done / elapsed;
+  const resta   = (total - done) / rate;
+  document.getElementById('tempo-eta').textContent = `~${fmtTempo(resta)} restantes`;
+}
+
+function iniciarTimerElapsed() {
+  elapsedTimer = setInterval(() => {
+    if (!startedAt) return;
+    const s = Math.floor((Date.now() - startedAt) / 1000);
+    document.getElementById('tempo-elapsed').textContent = `Iniciado há ${fmtTempo(s)}`;
+  }, 1000);
+}
+
+function fmtTempo(s) {
+  s = Math.round(s);
+  if (s < 60)   return `${s}s`;
+  if (s < 3600) return `${Math.floor(s/60)}m ${s%60}s`;
+  return `${Math.floor(s/3600)}h ${Math.floor((s%3600)/60)}m`;
+}
+
+// ── Resultado final ───────────────────────────────────────────────────────────
+function mostrarResultado(job) {
+  hide('card-progresso');
+  show('card-resultado');
+  const s  = job.summary || {};
+  const di = job.dashboard_info || {};
+  document.getElementById('resumo-cards').innerHTML = `
+    <div class="bg-slate-50 rounded-xl p-4 text-center border border-slate-200">
+      <p class="text-2xl font-bold text-slate-700">${(s.total_linhas||0).toLocaleString('pt-BR')}</p>
+      <p class="text-xs text-slate-500 mt-1">CEPs processados</p>
+    </div>
+    <div class="bg-slate-50 rounded-xl p-4 text-center border border-slate-200">
+      <p class="text-2xl font-bold" style="color:#1F4E79">${(s.total_lotes||0).toLocaleString('pt-BR')}</p>
+      <p class="text-xs text-slate-500 mt-1">Arquivos gerados</p>
+    </div>
+    <div class="bg-slate-50 rounded-xl p-4 text-center border border-slate-200">
+      <p class="text-2xl font-bold ${(s.erros||0)>0?'text-red-500':'text-green-600'}">${(s.erros||0).toLocaleString('pt-BR')}</p>
+      <p class="text-xs text-slate-500 mt-1">Erros</p>
+    </div>`;
+
+  // Dashboard
+  if (job.dashboard_ready) {
+    const sub = [
+      di.estados       ? `${di.estados} estado(s)`            : '',
+      di.cidades       ? `${di.cidades} cidade(s)`            : '',
+      di.transportadoras ? `${di.transportadoras} transportadora(s)` : '',
+    ].filter(Boolean).join(' · ');
+    if (sub) document.getElementById('dashboard-sub').textContent = sub + ' · 5 abas analíticas';
+    show('dashboard-wrapper');
+  }
+
+  lotesConhecidos = 0;
+  renderizarLotesNovos(job.lotes || [], true);
+}
+
+function baixarDashboard() {
+  if (currentJobId) window.location.href = `/api/frete/dashboard/${currentJobId}`;
+}
+
+// ── Erro / Reset ──────────────────────────────────────────────────────────────
+function mostrarErro(msg) {
+  hide('card-progresso');
+  document.getElementById('erro-msg').textContent = msg;
+  show('card-erro');
+  document.getElementById('btn-processar').disabled = false;
+}
+
+function resetar() {
+  clearInterval(pollTimer); clearInterval(elapsedTimer);
+  currentJobId = null; selectedFile = null; startedAt = null; lotesConhecidos = 0;
+  dropZone.classList.remove('has-file', 'drag-over');
+  document.getElementById('drop-text').classList.remove('hidden');
+  document.getElementById('file-name').classList.add('hidden');
+  document.getElementById('btn-processar').disabled = true;
+  document.getElementById('btn-limpar').classList.add('hidden');
+  fileInput.value = '';
+  document.getElementById('lotes-list').innerHTML = '';
+  document.getElementById('lotes-final').innerHTML = '';
+  hide('card-progresso'); hide('card-resultado'); hide('card-erro');
+  hide('lotes-wrapper'); hide('dashboard-wrapper');
+}
+
+function show(id) { document.getElementById(id).classList.remove('hidden'); }
+function hide(id) { document.getElementById(id).classList.add('hidden'); }
+</script>
+</body>
+</html>
